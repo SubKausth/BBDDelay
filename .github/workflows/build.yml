@@ -1,0 +1,48 @@
+name: Build VST3
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: macOS
+
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBBD_BUILD_TESTS=ON
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+
+      - name: Testes do motor DSP
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Reunir o VST3
+        shell: bash
+        run: |
+          mkdir dist
+          find build -name "*.vst3" -prune -exec cp -R {} dist/ \;
+          ls -la dist
+
+      - name: Assinar (ad-hoc) no macOS
+        if: runner.os == 'macOS'
+        run: codesign --force --deep -s - "dist/BBD Delay.vst3"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BBD-Delay-VST3-${{ matrix.name }}
+          path: dist
